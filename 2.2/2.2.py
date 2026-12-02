@@ -18,9 +18,7 @@ def distance(char1, char2):
     if distance == 0:
         distance = 6
     return distance
-i = 0
 res = 0
-result = []
 curr_char = "r"
 for _ in range(len(string)):
     max_distance = -1
