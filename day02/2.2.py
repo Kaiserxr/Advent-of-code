@@ -1,6 +1,6 @@
 from pathlib import Path
 from functools import cache
-with open(Path(__file__).parent.parent/"2.1"/"input.txt") as f:
+with open(Path(__file__).parent / "input.txt") as f:
     string = f.read().strip()
 #roygbv
 path = "roygbv"
