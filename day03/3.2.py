@@ -3,25 +3,21 @@ from pathlib import Path
 with open(Path(__file__).parent / "input.txt") as f:
     grid = f.read().splitlines()
 
-rows = len(grid)
-cols = len(grid[0])
-
-def is_square(r1, c1, r2, c2):
-
-    return (
-        grid[r1][c1] == "#" and
-        grid[r2][c2] == "#" and
-        grid[r1][c2] == "#" and
-        grid[r2][c1] == "#"
-    )
-
+trees = {(r, c) for r, row in enumerate(grid) for c, ch in enumerate(row) if ch == "#"}
+tree_list = list(trees)
 res = 0
-for r in range(rows - 1):
-    for c in range(cols - 1):
-        if grid[r][c] != "#":
+for r1, c1 in tree_list:
+    for r2, c2 in tree_list:
+        if (r1, c1) == (r2, c2):
             continue
-        for n in range(1, min(rows - r, cols - c)):
-            if is_square(r, c, r + n, c + n):
-                res += 1
+        
+        dr = r2 - r1
+        dc = c2 - c1
 
-print(res)
+        p3 = (r1 - dc, c1 + dr)
+        p4 = (r2 - dc, c2 + dr)
+        
+        if p3 in trees and p4 in trees:
+            res += 1
+
+print(res // 4)
