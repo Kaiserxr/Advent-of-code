@@ -1,50 +1,53 @@
 from collections import defaultdict, deque
 from pathlib import Path
-
 with open(Path(__file__).parent / "input.txt") as f:
     lines = f.read().splitlines()
-
-offsets_from = defaultdict(list)   # X -> list of (Y, dx, dy)
-between_by_parent = defaultdict(list)  # X or Y -> list of (Z, X, Y)
-known = {}
-
-for line in lines:
-    parts = line.split()
-    if not parts:
-        continue
-    if parts[2] == "at":
-        name = parts[0]
-        x, y = map(int, parts[-1].split(","))
-        known[name] = (x, y)
-    elif parts[2] == "between":
-        # Z is between X and Y
-        z, x, y = parts[0], parts[3], parts[5]
-        between_by_parent[x].append((z, x, y))
-        between_by_parent[y].append((z, x, y))
+adj = defaultdict(set)
+between_rules = []
+available = {}
+def process(line):
+    l = line.split()
+    if l[2] == "at":
+        a, b = map(int, l[-1].split(","))
+        if l[0] not in available:
+            available[l[0]] = (a, b)
+    elif l[2] == "between":
+        #DVSB is between JT and MWCQN
+        between_rules.append((l[0], l[3], l[5]))
     else:
-        # Y is dx,dy from X
-        y = parts[0]
-        dx, dy = map(int, parts[2].split(","))
-        x = parts[-1]
-        offsets_from[x].append((y, dx, dy))
-
-queue = deque(known.keys())
-
+        #RNQ is +128,-118 from NPS
+        a, b = map(int, l[2].split(","))
+        adj[l[0]].add((l[-1], -a, -b))
+        adj[l[-1]].add((l[0], a, b))
+for line in lines:
+    process(line)
+involved_between = defaultdict(list)
+for z, x, y in between_rules:
+    involved_between[x].append((z, x, y))
+    involved_between[y].append((z, x, y))
+    involved_between[z].append((z, x, y))
+queue = deque(available.keys())
 while queue:
-    curr = queue.popleft()
-    cx, cy = known[curr]
-
-    for target, dx, dy in offsets_from[curr]:
-        if target not in known:
-            known[target] = (cx + dx, cy + dy)
-            queue.append(target)
-
-    for z, x, y in between_by_parent[curr]:
-        if z not in known and x in known and y in known:
-            x1, y1 = known[x]
-            x2, y2 = known[y]
-            assert (x1 + x2) % 2 == 0 and (y1 + y2) % 2 == 0, f"Odd midpoint for {z}"
-            known[z] = ((x1 + x2) // 2, (y1 + y2) // 2)
+    node = queue.popleft()
+    cx, cy = available[node]
+    for neighbor, dx, dy in adj[node]:
+        if neighbor not in available:
+            available[neighbor] = (cx + dx, cy + dy)
+            queue.append(neighbor)
+    for z, x, y in involved_between[node]:
+        if x in available and y in available and z not in available:
+            x1, y1 = available[x]
+            x2, y2 = available[y]
+            available[z] = ((x1 + x2) // 2, (y1 + y2) // 2)
             queue.append(z)
-
-print(f"{known['SHOVEL'][0]},{known['SHOVEL'][1]}")
+        elif z in available and x in available and y not in available:
+            x1, y1 = available[x]
+            x2, y2 = available[z]
+            available[y] = (2 * x2 - x1, 2 * y2 - y1)
+            queue.append(y)
+        elif z in available and y in available and x not in available:
+            x1, y1 = available[y]
+            x2, y2 = available[z]
+            available[x] = (2 * x2 - x1, 2 * y2 - y1)
+            queue.append(x)
+print(available["SHOVEL"])
