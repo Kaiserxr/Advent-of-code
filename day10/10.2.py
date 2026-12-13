@@ -1,9 +1,8 @@
+from collections import deque
 import heapq
 import math
-from collections import deque
 from pathlib import Path
-
-
+from functools import cache
 def parse_region(block: str):
     walls = set()
     robots = []
@@ -38,54 +37,85 @@ def precompute_shelter_distances(walls, shelters):
 
 
 def solve_region(walls, start_robots, shelters) -> int:
-    shelter_set = set(shelters)
+    initial_state = tuple(sorted(start_robots))
+    target_state = tuple(sorted(shelters))
+    if initial_state == target_state:
+        return 0
+
+    k = len(initial_state)
     dist_maps = precompute_shelter_distances(walls, shelters)
     inf = 10**9
-
-    def done(robots):
-        # every robot on a shelter, and no two on the same one
-        return all(pos in shelter_set for pos in robots) and len(set(robots)) == len(shelters)
-
+    @cache
     def heuristic(robots):
-        # One instruction moves each robot at most 1 step, so we need at least
-        # as many instructions as the robot that is FARTHEST from a shelter.
-        # (max instead of sum, because robots move at the same time now)
-        worst = 0
+        # Exact 1-to-1 min-weight matching via bitmask DP when K is small (tightest bound)
+        if k <= 8:
+            dp = [inf] * (1 << k)
+            dp[0] = 0
+            for i, pos in enumerate(robots):
+                new_dp = [inf] * (1 << k)
+                for mask in range(1 << k):
+                    if dp[mask] == inf:
+                        continue
+                    for s_idx in range(k):
+                        if not (mask & (1 << s_idx)):
+                            d = dist_maps[s_idx].get(pos, inf)
+                            if d < inf:
+                                nxt = mask | (1 << s_idx)
+                                val = dp[mask] + d
+                                if val < new_dp[nxt]:
+                                    new_dp[nxt] = val
+                dp = new_dp
+            return dp[(1 << k) - 1]
+
+        # Fast fallback for larger K: sum of distances to each robot's nearest shelter
+        total = 0
         for pos in robots:
-            best = min(d_map.get(pos, inf) for d_map in dist_maps)
-            worst = max(worst, best)
-        return worst
+            best = inf
+            for d_map in dist_maps:
+                d = d_map.get(pos, inf)
+                if d < best:
+                    best = d
+            if best == inf:
+                return inf
+            total += best
+        return total
 
-    def move_all(robots, dr, dc):
-        # Broadcast: every robot tries the same move. A robot stays put if the
-        # target is a wall or a cell another robot is in.
-        occupied = set(robots)
-        new_robots = []
-        for r, c in robots:
-            pos = (r + dr, c + dc)
-            if pos in walls or pos in occupied:
-                new_robots.append((r, c))
-            else:
-                new_robots.append(pos)
-        return tuple(new_robots)
+    start_h = heuristic(initial_state)
+    if start_h >= inf:
+        raise ValueError("No solution found for region")
 
-    # A*, same idea as part 1, but each state now has only 4 neighbours
-    # (one per direction) instead of 4 per robot.
-    heap = [(heuristic(start_robots), 0, start_robots)]
-    best_g = {start_robots: 0}
+    # Priority queue items: (f_score, -g_score, state)
+    # -g so that on ties, states with MORE steps done come out first
+    heap = [(start_h, 0, initial_state)]
+    best_g = {initial_state: 0}
+
     while heap:
         f, neg_g, robots = heapq.heappop(heap)
         g = -neg_g
-        if done(robots):
+
+        if robots == target_state:
             return g
+
+        # Skip stale entries if a shorter path to this state was already found
         if g > best_g.get(robots, inf):
             continue
+
+        occupied = set(robots)
         next_g = g + 1
-        for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-            next_state = move_all(robots, dr, dc)
-            if next_g < best_g.get(next_state, inf):
-                best_g[next_state] = next_g
-                heapq.heappush(heap, (next_g + heuristic(next_state), -next_g, next_state))
+
+        for i, (r, c) in enumerate(robots):
+            for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                pos = (r + dr, c + dc)
+                if pos not in walls and pos not in occupied:
+                    next_robots = list(robots)
+                    next_robots[i] = pos
+                    next_state = tuple(sorted(next_robots))
+
+                    if next_g < best_g.get(next_state, inf):
+                        h = heuristic(next_state)
+                        if h < inf:
+                            best_g[next_state] = next_g
+                            heapq.heappush(heap, (next_g + h, -next_g, next_state))
 
     raise ValueError("No solution found for region")
 
@@ -95,9 +125,8 @@ if __name__ == "__main__":
     raw_text = input_path.read_text(encoding="utf-8").strip()
     blocks = raw_text.split("\n\n")
     mazes = [parse_region(block) for block in blocks]
-    region_steps = []
-    for idx, (walls, robots, shelters) in enumerate(mazes, start=1):
-        steps = solve_region(walls, robots, shelters)
+    region_steps = [solve_region(walls, robots, shelters) for walls, robots, shelters in mazes]
+
+    for idx, steps in enumerate(region_steps, start=1):
         print(f"Region {idx}: {steps} instructions")
-        region_steps.append(steps)
     print("Product:", math.prod(region_steps))
